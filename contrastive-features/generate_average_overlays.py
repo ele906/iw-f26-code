@@ -139,6 +139,8 @@ def load_means(path, features, layer):
 
 
 def render_feature(output, layer, rank, feature, faces, maps):
+    folder = output / f"rank_{rank:02d}_feature_{feature}"
+    folder.mkdir(parents=True, exist_ok=True)
     scale = max(float(maps.max()), 1e-8)
     norm = colors.Normalize(0, scale, clip=True)
     jet = plt.get_cmap("jet")
@@ -160,7 +162,9 @@ def render_feature(output, layer, rank, feature, faces, maps):
                 rgba = jet(normalized)
                 rgba[..., 3] = normalized * (185 / 255)
                 heat = Image.fromarray(np.uint8(rgba * 255)).resize(face.size, Image.Resampling.NEAREST)
-                axis.imshow(Image.alpha_composite(face.convert("RGBA"), heat))
+                overlay = Image.alpha_composite(face.convert("RGBA"), heat).convert("RGB")
+                overlay.save(folder / f"{CATEGORIES[index]}.png")
+                axis.imshow(overlay)
             if index < 6:
                 axis.set_title(label.rsplit(" ", 1)[0], fontsize=10)
             axis.set_xticks([])

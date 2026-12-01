@@ -20,3 +20,5 @@ python generate_average_overlays.py \
 ```
 
 Both scripts require NumPy, Matplotlib, and Pillow. Capturing activations also requires a CUDA GPU, PyTorch, Diffusers, the local SDXL Turbo and VAE weights, and the original pretrained SAE checkpoint. For rendering from a matching saved activation archive, pass `--mean-maps path/to/mean_activation_maps.npz`.
+
+Pass `--overlay-dir /path/to/overlay-results` to `generate_histograms.py` to also write a print-ready PDF with five features per US Letter page. The directory should contain `rank_01_feature_1088/black_man.png` and the other ranked per-category overlay PNGs.

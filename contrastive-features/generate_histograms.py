@@ -6,7 +6,9 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
+from PIL import Image
 
 GROUPS = [
     ("black man", "Black men", "#8c1c13"), ("white man", "White men", "#1f4e79"),
@@ -77,13 +79,44 @@ def render_top10(
     return selected
 
 
+def render_overlay_pdf(selected, overlay_dir, output, layer):
+    """Lay out five ranked 2×6 feature grids per US Letter page."""
+    with PdfPages(output, metadata={"Title": f"{layer} SAE activation overlays, ranks 1–{len(selected)}"}) as pdf:
+        for start in range(0, len(selected), 5):
+            figure = plt.figure(figsize=(8.5, 11), facecolor="white")
+            grid = figure.add_gridspec(
+                15, 6, left=0.18, right=0.82, bottom=0.04, top=0.97,
+                wspace=0.09, hspace=0.14, height_ratios=[0.14, 1, 1] * 5,
+            )
+            for slot, (rank, feature, _) in enumerate(selected[start:start + 5]):
+                folder = overlay_dir / f"rank_{rank:02d}_feature_{feature}"
+                title = figure.add_subplot(grid[slot * 3, :])
+                title.set_axis_off()
+                title.text(0.5, 0.5, f"Feature {feature} (Rank {rank})",
+                           ha="center", va="center", fontsize=7, fontweight="normal")
+                for index, (group, label, _) in enumerate(GROUPS):
+                    row, column = divmod(index, 6)
+                    axis = figure.add_subplot(grid[slot * 3 + 1 + row, column])
+                    with Image.open(folder / f"{group.replace(' ', '_')}.png") as overlay:
+                        axis.imshow(overlay.convert("RGB"))
+                    axis.set_axis_off()
+                    axis.set_title(label, fontsize=4.5, pad=1.3, fontweight="normal")
+            pdf.savefig(figure)
+            plt.close(figure)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, required=True, help="Pretrained SAE per-image activation NPZ")
     parser.add_argument("--layer", required=True, help="Display name, e.g. up.0.0")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--overlay-dir", type=Path,
+                        help="Directory with rank_XX_feature_ID folders containing per-category overlay PNGs")
     args = parser.parse_args()
-    render_top10(args.cache, args.output, args.layer)
+    selected = render_top10(args.cache, args.output, args.layer)
+    if args.overlay_dir:
+        filename = f"top10_overlay_{args.layer.replace('.', '_')}.pdf"
+        render_overlay_pdf(selected, args.overlay_dir, args.output / filename, args.layer)
 
 
 if __name__ == "__main__":
