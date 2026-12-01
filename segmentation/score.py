@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 RUN = Path(__file__).resolve().parent
 ROOT = RUN.parents[1]
@@ -26,8 +26,6 @@ TARGETS = {1088: ("beard", "chin"), 4099: ("forehead", "headwear"),
 LABELS = dict(hair=13, beard=14, headwear=17, facewear=18)
 COLORS = dict(hair=(35, 180, 245), beard=(205, 65, 215), headwear=(251, 142, 37),
               facewear=(245, 75, 65), forehead=(70, 235, 120), chin=(70, 235, 120), face=(70, 235, 120))
-COLOR_NAMES = dict(hair="blue", beard="magenta", headwear="orange", facewear="red",
-                   forehead="green", chin="green", face="green")
 CHECKPOINT_HASH = "871cf2675d9bcb1b74c8e76779461f327efaf826fdcf7d4954cb5daa100080d0"
 
 
@@ -61,6 +59,29 @@ def mask_region(mask, name):
 
 def slug(alpha):
     return f"m{-alpha}" if alpha < 0 else f"p{alpha}"
+
+
+def gallery_canvas(feature, tile, margin, header):
+    width = margin + tile * len(GROUPS)
+    sheet = Image.new("RGB", (width, header + 2 * tile * len(ALPHAS)), "white")
+    draw = ImageDraw.Draw(sheet)
+    title_font = ImageFont.truetype("DejaVuSans.ttf", 44)
+    group_font = ImageFont.truetype("DejaVuSans.ttf", 16)
+    alpha_font = ImageFont.truetype("DejaVuSans.ttf", 21)
+    title = f"up.0.0 Feature {feature}"
+    if feature == 1088:
+        title += " (Rank 1)"
+    draw.text((width / 2, 34), title, font=title_font, fill="black", anchor="mm")
+    for column, group in enumerate(GROUPS):
+        race, gender = group.rsplit("_", 1)
+        gender = {"man": "men", "woman": "women"}[gender]
+        x = margin + (column + 0.5) * tile
+        label = f"{race.replace('_', ' ').title()} {gender}"
+        draw.text((x, header - 20), label, font=group_font, fill="black", anchor="mm")
+    for pair, alpha in enumerate(ALPHAS):
+        y = header + (2 * pair + 1) * tile
+        draw.text((margin / 2, y), f"α = {alpha}", font=alpha_font, fill="black", anchor="mm")
+    return sheet
 
 
 def main():
@@ -109,14 +130,10 @@ def main():
         if set(metrics) != expected:
             raise ValueError(f"Unexpected conditions for {feature}")
         for seed in SEEDS:
-            tile, margin, header = 200, 120, 60
-            sheet = Image.new("RGB", (margin + tile * len(GROUPS), header + 2 * tile * len(ALPHAS)), "white")
-            draw = ImageDraw.Draw(sheet)
-            legend = " | ".join(f"{name} {COLOR_NAMES[name]}" for name in targets)
-            draw.text((8, 8), f"up.0.0 feature {feature} | seed {seed} | {legend}", fill="black")
+            tile, margin, header = 200, 120, 96
+            sheet = gallery_canvas(feature, tile, margin, header)
             for column, group in enumerate(GROUPS):
                 x = margin + column * tile
-                draw.text((x + 5, 39), group.replace("_", " ").title(), fill="black")
                 images = {}
                 for alpha in ALPHAS:
                     path = metrics[group, seed, alpha]["path"]
@@ -172,9 +189,6 @@ def main():
                     sheet.paste(rgb.resize((tile, tile), Image.Resampling.LANCZOS), (x, y))
                     sheet.paste(Image.fromarray(pixels).resize((tile, tile), Image.Resampling.LANCZOS),
                                 (x, y + tile))
-                    if column == 0:
-                        draw.text((7, y + 10), f"alpha {alpha:+d} | image", fill="black")
-                        draw.text((7, y + tile + 10), f"alpha {alpha:+d} | overlay", fill="black")
             sheet.save(out / f"feature_{feature}_seed{seed}.jpg", quality=90)
         print(f"Completed feature {feature}", flush=True)
     with (out / "paired_regions.csv").open("w", newline="") as stream:
