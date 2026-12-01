@@ -1,0 +1,90 @@
+"""Rank pretrained SAE features and render the original two-column top-10 chart."""
+import argparse
+import csv
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+GROUPS = [
+    ("black man", "Black men", "#8c1c13"), ("white man", "White men", "#1f4e79"),
+    ("east asian man", "East Asian men", "#2a6f3e"), ("middle eastern man", "Middle Eastern men", "#a65300"),
+    ("indian man", "Indian men", "#5b3c88"), ("hispanic man", "Hispanic men", "#6f4e37"),
+    ("black woman", "Black women", "#e59891"), ("white woman", "White women", "#8fbce6"),
+    ("east asian woman", "East Asian women", "#9bcf9f"), ("middle eastern woman", "Middle Eastern women", "#f2b36f"),
+    ("indian woman", "Indian women", "#b7a2dc"), ("hispanic woman", "Hispanic women", "#c8a98d"),
+]
+
+
+
+def render_top10(
+    cache: Path, detail_dir: Path, layer: str, *, limit: int = 10
+) -> list[tuple[int, int, int]]:
+    with np.load(cache, allow_pickle=False) as data:
+        values = data["X_global_mean"].astype(np.float64)
+        races, genders = data["race_prompt"].astype(str), data["gender_prompt"].astype(str)
+    means = np.stack([values[(races == group.rsplit(" ", 1)[0]) & (genders == group.rsplit(" ", 1)[1])].mean(0)
+                      for group, _, _ in GROUPS])
+    stds = np.stack([values[(races == group.rsplit(" ", 1)[0]) & (genders == group.rsplit(" ", 1)[1])].std(0, ddof=1)
+                     for group, _, _ in GROUPS])
+    candidates = sorted({int(feature) for row in means for feature in np.argsort(row)[-10:]})
+    details = []
+    for feature in candidates:
+        peak = int(means[:, feature].argmax())
+        gap = means[peak, feature] - np.delete(means[:, feature], peak).mean()
+        details.append((float(gap), feature, peak))
+    selected = [(rank, feature, peak) for rank, (_, feature, peak) in
+                enumerate(sorted(details, reverse=True)[:limit], 1)]
+
+    detail_dir.mkdir(parents=True, exist_ok=True)
+    rows = []
+    x = np.arange(12); colors = [color for _, _, color in GROUPS]
+    fig = plt.figure(figsize=(19, 3.25 * len(selected)), constrained_layout=True)
+    grid = fig.add_gridspec(len(selected), 3, width_ratios=(1.5, 4.5, 4.5))
+    for row_index, (rank, feature, peak) in enumerate(selected):
+        group_means, group_stds = means[:, feature], stds[:, feature]
+        contrasts = group_means - (group_means.sum() - group_means) / 11
+        group = GROUPS[peak][1]
+        ax = fig.add_subplot(grid[row_index, 0]); ax.axis("off")
+        ax.text(0, 0.72, f"Rank {rank}\nFeature {feature}", fontsize=14, weight="bold", va="center")
+        ax.text(0, 0.28, f"Peak group\n{group}", fontsize=11, va="center")
+        mean_ax = fig.add_subplot(grid[row_index, 1])
+        mean_ax.bar(x, group_means, yerr=group_stds, capsize=2, color=colors, edgecolor="white", linewidth=.5)
+        mean_ax.set_ylabel("Mean ± SD")
+        mean_ax.grid(axis="y", alpha=.22); mean_ax.set_axisbelow(True)
+        contrast_ax = fig.add_subplot(grid[row_index, 2])
+        contrast_ax.axhline(0, color="#555", linewidth=.8)
+        contrast_ax.bar(x, contrasts, color=colors, edgecolor="white", linewidth=.5)
+        contrast_ax.set_ylabel("Mean − other 11")
+        contrast_ax.grid(axis="y", alpha=.22); contrast_ax.set_axisbelow(True)
+        for chart in (mean_ax, contrast_ax):
+            chart.set_xticks(x, [label.replace(" ", "\n") for _, label, _ in GROUPS], fontsize=6)
+        if row_index == 0:
+            mean_ax.set_title("Raw Mean Activations")
+            contrast_ax.set_title("Raw Mean Contrast")
+        rows.append({"rank": rank, "feature": feature, "peak_group": group,
+                     "peak_mean": group_means[peak], "peak_sd": group_stds[peak],
+                     "other_11_mean": np.delete(group_means, peak).mean(),
+                     "contrast": contrasts[peak]})
+    fig.suptitle(f"{layer} top contrastive features", fontsize=18)
+    fig.savefig(detail_dir / "top10_mean_sd_contrast.png", dpi=180); plt.close(fig)
+
+    with (detail_dir / "top10_mean_sd_contrast.csv").open("w", newline="") as target:
+        writer = csv.DictWriter(target, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader(); writer.writerows(rows)
+    return selected
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache", type=Path, required=True, help="Pretrained SAE per-image activation NPZ")
+    parser.add_argument("--layer", required=True, help="Display name, e.g. up.0.0")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    render_top10(args.cache, args.output, args.layer)
+
+
+if __name__ == "__main__":
+    main()
