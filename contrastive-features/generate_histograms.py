@@ -64,13 +64,13 @@ def render_top10(
         for chart in (mean_ax, contrast_ax):
             chart.set_xticks(x, [label.replace(" ", "\n") for _, label, _ in GROUPS], fontsize=6)
         if row_index == 0:
-            mean_ax.set_title("Raw Mean Activations")
-            contrast_ax.set_title("Raw Mean Contrast")
+            mean_ax.set_title("raw mean activations")
+            contrast_ax.set_title("raw mean contrast")
         rows.append({"rank": rank, "feature": feature, "peak_group": group,
                      "peak_mean": group_means[peak], "peak_sd": group_stds[peak],
                      "other_11_mean": np.delete(group_means, peak).mean(),
                      "contrast": contrasts[peak]})
-    fig.suptitle(f"{layer} top contrastive features", fontsize=18)
+    fig.suptitle(f"pretrained {layer} top contrastive features", fontsize=18)
     fig.savefig(detail_dir / "top10_mean_sd_contrast.png", dpi=180); plt.close(fig)
 
     with (detail_dir / "top10_mean_sd_contrast.csv").open("w", newline="") as target:
