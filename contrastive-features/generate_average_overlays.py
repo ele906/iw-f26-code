@@ -1,4 +1,4 @@
-"""Render 100-seed average portraits, raw activation heatmaps, and overlays."""
+"""Render 100-seed average faces and pretrained SAE activation overlays."""
 import argparse
 import csv
 import json
@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import colors
+from matplotlib.colors import ListedColormap
 import numpy as np
 from PIL import Image
 
@@ -138,12 +139,17 @@ def load_means(path, features, layer):
     return selected
 
 
+def jet_rgb(values):
+    return np.stack([np.clip(1.5 - np.abs(4 * values - center), 0, 1)
+                     for center in (3, 2, 1)], axis=-1)
+
+
 def render_feature(output, layer, rank, feature, faces, maps):
     folder = output / f"rank_{rank:02d}_feature_{feature}"
     folder.mkdir(parents=True, exist_ok=True)
     scale = max(float(maps.max()), 1e-8)
     norm = colors.Normalize(0, scale, clip=True)
-    jet = plt.get_cmap("jet")
+    jet = ListedColormap(jet_rgb(np.linspace(0, 1, 256)), name="JET")
     fig = plt.figure(figsize=(16, 17), layout="constrained")
     sections = fig.subfigures(3, 1)
     for section, title in zip(sections, ("Average face", "Average heatmap", "Overlay")):
@@ -158,11 +164,11 @@ def render_feature(output, layer, rank, feature, faces, maps):
             elif title == "Average heatmap":
                 axis.imshow(grid, cmap=jet, norm=norm, interpolation="nearest")
             else:
-                normalized = norm(grid)
-                rgba = jet(normalized)
-                rgba[..., 3] = normalized * (185 / 255)
-                heat = Image.fromarray(np.uint8(rgba * 255)).resize(face.size, Image.Resampling.NEAREST)
-                overlay = Image.alpha_composite(face.convert("RGBA"), heat).convert("RGB")
+                heat = Image.fromarray(np.uint8(jet_rgb(norm(grid)) * 255))
+                heat = heat.resize(face.size, Image.Resampling.NEAREST)
+                alpha = Image.fromarray(np.uint8((grid > 0) * 150))
+                alpha = alpha.resize(face.size, Image.Resampling.NEAREST)
+                overlay = Image.composite(heat, face, alpha)
                 overlay.save(folder / f"{CATEGORIES[index]}.png")
                 axis.imshow(overlay)
             if index < 6:
@@ -178,21 +184,24 @@ def render_feature(output, layer, rank, feature, faces, maps):
                              label="Mean SAE activation")
         else:
             scale_axis.set_axis_off()
-    fig.suptitle(f"{layer} | Rank {rank} · Feature {feature} | 100 seeds per category", fontsize=18)
-    fig.savefig(output / f"rank_{rank:02d}_feature_{feature}.png", dpi=150)
+    fig.suptitle(f"Feature {feature} (Rank {rank})", fontsize=18, fontweight="normal")
+    fig.savefig(output / f"rank_{rank:02d}_feature_{feature}.png", dpi=150,
+                metadata={"Title": f"pretrained {layer} feature {feature} (rank {rank})"})
     plt.close(fig)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, required=True, help="Workspace with source portraits and model files")
-    parser.add_argument("--ranking", type=Path, required=True, help="CSV from generate_histograms.py")
+    parser.add_argument("--ranking", type=Path,
+                        help="Pretrained ranking CSV from generate_histograms.py (default: top10_mean_sd_contrast.csv in the output directory)")
     parser.add_argument("--layer", choices=BLOCKS, default="up.0.0")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--mean-maps", type=Path, help="Reuse a matching 100-seed activation archive")
     args = parser.parse_args()
     workspace = args.workspace.resolve()
-    with args.ranking.open(newline="") as stream:
+    ranking_path = args.ranking or args.output / "top10_mean_sd_contrast.csv"
+    with ranking_path.open(newline="") as stream:
         ranking = list(csv.DictReader(stream))
     features = [int(row["feature"]) for row in ranking]
     if [int(row["rank"]) for row in ranking] != list(range(1, 11)) or len(set(features)) != 10:

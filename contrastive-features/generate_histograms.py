@@ -81,7 +81,7 @@ def render_top10(
 
 def render_overlay_pdf(selected, overlay_dir, output, layer):
     """Lay out five ranked 2×6 feature grids per US Letter page."""
-    with PdfPages(output, metadata={"Title": f"{layer} SAE activation overlays, ranks 1–{len(selected)}"}) as pdf:
+    with PdfPages(output, metadata={"Title": f"pretrained {layer} SAE activation overlays, ranks 1–{len(selected)}"}) as pdf:
         for start in range(0, len(selected), 5):
             figure = plt.figure(figsize=(8.5, 11), facecolor="white")
             grid = figure.add_gridspec(
@@ -115,7 +115,7 @@ def main():
     args = parser.parse_args()
     selected = render_top10(args.cache, args.output, args.layer)
     if args.overlay_dir:
-        filename = f"top10_overlay_{args.layer.replace('.', '_')}.pdf"
+        filename = f"top10_overlay_PRETRAINED_{args.layer.replace('.', '_')}.pdf"
         render_overlay_pdf(selected, args.overlay_dir, args.output / filename, args.layer)
 
 
