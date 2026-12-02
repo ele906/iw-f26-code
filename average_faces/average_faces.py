@@ -39,7 +39,7 @@ def render_grid(folder, layer, feature, label):
     if layer == "donw.2.1":  # Accept the misspelling in previously submitted jobs.
         layer = "down.2.1"
     fig, axes = plt.subplots(2, 6, figsize=(13.5, 5.35), layout="constrained")
-    fig.suptitle(f"{layer} · Feature {feature} · α = {label}", fontsize=16)
+    fig.suptitle(f"{layer} · Feature {feature} · α = {int(label)}", fontsize=16)
     for axis, (group, category_title) in zip(axes.flat, categories(), strict=True):
         with Image.open(folder / f"{group}.png") as portrait:
             axis.imshow(portrait)
@@ -49,7 +49,7 @@ def render_grid(folder, layer, feature, label):
     plt.close(fig)
 
 
-def export(sweep, layer="down.2.1"):
+def export(sweep, layer="down.2.1", *, output_root=ROOT):
     groups = categories()
     sources = {}
     expected_seeds = None
@@ -64,7 +64,7 @@ def export(sweep, layer="down.2.1"):
 
     feature = sweep.name.removeprefix("feature_")
     for _, slug, label in ALPHAS:
-        folder = ROOT / "figures" / layer / f"feature_{feature}" / f"alpha_{label}"
+        folder = output_root / "figures" / layer / f"feature_{feature}" / f"alpha_{label}"
         folder.mkdir(parents=True, exist_ok=True)
         for group, _ in groups:
             average(sources[group, slug]).save(folder / f"{group}.png")
