@@ -64,7 +64,7 @@ def render(faces, output, sweep, mean_maps):
         folder = output / f"alpha_{label}"
         folder.mkdir(exist_ok=True)
         fig, axes = plt.subplots(2, 6, figsize=(14, 5.5), layout="constrained")
-        fig.suptitle(f"down.2.1 · Feature 138 · α = {label} · 100 seeds per category")
+        fig.suptitle(f"down.2.1 · Feature 138 · α = {label}")
         for axis, group, title, grid in zip(axes.flat, groups, labels, grids):
             with Image.open(faces / folder.name / f"{group}.png") as picture:
                 portrait = picture.convert("RGB")
