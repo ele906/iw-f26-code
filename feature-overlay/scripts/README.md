@@ -19,6 +19,18 @@ PYTHONPATH=. python feature-overlay/scripts/render_post_intervention_overlays.py
 
 Pass `--faces /path/to/averaged/feature_138` to use portraits from another directory with a matching `settings_100_seeds.json`. The 12-category grids and individual overlays are saved under `feature-overlay/down.2.1/feature_138/alpha_<value>/` inside the output root. The grid at α = −7 is `alpha_-7/all_categories.png`.
 
+## Top-ten post-intervention overlays across layers
+
+The same post-intervention renderer works for `mid.0`, `down.2.1`, and `up.0.0`. These commands submit the features that were missing from the three top-ten sets in `pdf-export/top10_overlay_*.pdf`:
+
+```sh
+sbatch --array=0-2 feature-overlay/scripts/average_layer_overlays_100.sbatch mid.0 1074 2361 509
+sbatch --array=0-4 feature-overlay/scripts/average_layer_overlays_100.sbatch down.2.1 3725 1050 3722 2707 3459
+sbatch --array=0-4 feature-overlay/scripts/average_layer_overlays_100.sbatch up.0.0 4063 3742 3103 93 2835
+```
+
+Each array index selects one feature ID from the argument list. Submit from the checkout root. The launcher selects the SAE checkpoint for the layer, skips features with complete grids and activation metadata, and writes results under `/n/fs/goose/feature-overlay/<layer>/feature_<id>/alpha_<value>/`. New mean portraits are saved under `/n/fs/goose/figures/<layer>/feature_<id>/`. Job logs go to `/n/fs/goose/logs/top10-overlays-<job>_<index>.out`.
+
 ## mid.0 signed SAE coefficients
 
 From the root of this checkout on the cluster, submit:
