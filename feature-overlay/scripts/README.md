@@ -29,7 +29,9 @@ sbatch --array=0-4 feature-overlay/scripts/average_layer_overlays_100.sbatch dow
 sbatch --array=0-4 feature-overlay/scripts/average_layer_overlays_100.sbatch up.0.0 4063 3742 3103 93 2835
 ```
 
-Each array index selects one feature ID from the argument list. Submit from the checkout root. The launcher selects the SAE checkpoint for the layer, skips features with complete grids and activation metadata, and writes results under `/n/fs/goose/feature-overlay/<layer>/feature_<id>/alpha_<value>/`. New mean portraits are saved under `/n/fs/goose/figures/<layer>/feature_<id>/`. Job logs go to `/n/fs/goose/logs/top10-overlays-<job>_<index>.out`.
+Each array index selects one feature ID from the argument list. Submit from the checkout root. The launcher selects the SAE checkpoint for the layer, reuses saved raw sweeps and skips features with complete raw data and overlay grids, and writes results under `/n/fs/goose/feature-overlay/<layer>/feature_<id>/alpha_<value>/`. New mean portraits are saved under `/n/fs/goose/figures/<layer>/feature_<id>/`. Job logs go to `/n/fs/goose/logs/top10-overlays-<job>_<index>.out`.
+
+Raw sweeps are kept under `/n/fs/goose/feature-overlay/raw-sweeps/<layer>/feature_<id>/`. Each sweep contains 4,800 individual portraits under `images/`, the per-seed `activation_maps.npz`, metrics, visual-review rows, and settings. Interrupted sweeps remain in a hidden staging directory under the same layer directory. To render again without a GPU, pass the raw sweep directory to `render_post_intervention_overlays.py` with `--layer <layer>` and the desired output root.
 
 ## mid.0 signed SAE coefficients
 

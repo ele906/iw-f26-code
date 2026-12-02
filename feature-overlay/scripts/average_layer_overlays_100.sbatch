@@ -38,24 +38,37 @@ export OMP_NUM_THREADS=4 PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 
 destination="feature-overlay/$layer/feature_$feature"
-if [[ -s "$destination/settings.json" && -s "$destination/mean_activation_maps.npz" &&
-      -s "$destination/alpha_-7/all_categories.png" && -s "$destination/alpha_0/all_categories.png" &&
-      -s "$destination/alpha_1/all_categories.png" && -s "$destination/alpha_+7/all_categories.png" ]]; then
-    echo "Overlays already complete for $layer feature $feature"
-    exit 0
+archive_root="feature-overlay/raw-sweeps/$layer"
+sweep="$archive_root/feature_$feature"
+if [[ -s "$sweep/settings.json" && -s "$sweep/activation_maps.npz" ]]; then
+    if [[ -s "$destination/settings.json" && -s "$destination/mean_activation_maps.npz" &&
+          -s "$destination/alpha_-7/all_categories.png" && -s "$destination/alpha_0/all_categories.png" &&
+          -s "$destination/alpha_1/all_categories.png" && -s "$destination/alpha_+7/all_categories.png" ]]; then
+        echo "Raw sweep and overlays already complete for $layer feature $feature"
+        exit 0
+    fi
+    echo "Reusing $sweep"
+else
+    mkdir -p "$archive_root"
+    staging=$(mktemp -d "$archive_root/.feature_${feature}.XXXXXX")
+    mapfile -t seeds < <(seq 100 199)
+    echo "Generating $layer feature $feature in $staging"
+
+    PYTHONPATH=/n/fs/goose/layers/mid0_stability/generation_deps \
+        el8403/conda-envs/goose/bin/python -u "$code_root/layers/mid0_stability/generate_sweep.py" \
+        --block "$block" --checkpoint "$checkpoint" \
+        --dataset sae-training/runs/face_parts_sae_001/test_extension \
+        --feature "$feature" --seeds "${seeds[@]}" --alphas -7 0 1 7 \
+        --output "$staging/feature_$feature"
+
+    mv -T --no-clobber "$staging/feature_$feature" "$sweep"
+    if [[ -d "$staging/feature_$feature" ]]; then
+        echo "Raw sweep already exists at $sweep. Preserved this run at $staging/feature_$feature" >&2
+        exit 1
+    fi
+    rmdir "$staging"
 fi
-
-scratch=$(mktemp -d "${SLURM_TMPDIR:-/tmp}/top10-overlays.XXXXXX")
-trap 'rm -rf -- "$scratch"' EXIT
-sweep="$scratch/feature_$feature"
-mapfile -t seeds < <(seq 100 199)
-echo "Generating $layer feature $feature"
-
-PYTHONPATH=/n/fs/goose/layers/mid0_stability/generation_deps \
-    el8403/conda-envs/goose/bin/python -u "$code_root/layers/mid0_stability/generate_sweep.py" \
-    --block "$block" --checkpoint "$checkpoint" \
-    --dataset sae-training/runs/face_parts_sae_001/test_extension \
-    --feature "$feature" --seeds "${seeds[@]}" --alphas -7 0 1 7 --output "$sweep"
+sweep="/n/fs/goose/$sweep"
 
 faces=()
 archive="figures-average-faces/$layer/feature_$feature"
